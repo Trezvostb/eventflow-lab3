@@ -17,6 +17,11 @@ jobs:
       - name: Validate Docker Compose config
         run: docker compose config -q
 
+      - name: Set up Docker builder
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+
       - name: Start Minikube cluster
         uses: medyagh/setup-minikube@latest
         with:
@@ -25,12 +30,9 @@ jobs:
           memory: 4000m
 
       - name: Build and load microservice Docker images
-        env:
-          DOCKER_BUILDKIT: "0"
-          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: |
           for svc in auth-service user-service event-service booking-service payment-service notification-service; do
-            docker build -t "eventflow-$svc:latest" "./services/$svc"
+            docker build --load -t "eventflow-$svc:latest" "./services/$svc"
             minikube image load "eventflow-$svc:latest"
           done
 
