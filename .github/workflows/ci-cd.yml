@@ -1,0 +1,44 @@
+name: EventFlow CI/CD (Docker + Minikube)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose config
+        run: docker compose config -q
+
+      - name: Start Minikube cluster
+        uses: medyagh/setup-minikube@latest
+        with:
+          driver: docker
+          cpus: 2
+          memory: 4000m
+
+      - name: Build microservice Docker images inside Minikube
+        run: |
+          eval $(minikube docker-env)
+          for svc in auth-service user-service event-service booking-service payment-service notification-service; do
+            docker build -t "eventflow-$svc:latest" "./services/$svc"
+          done
+
+      - name: Deploy Kubernetes manifests
+        run: |
+          kubectl apply -f k8s/eventflow.yaml
+          kubectl rollout status deployment -n eventflow --timeout=180s
+
+      - name: Verify pods and Gateway health endpoint
+        run: |
+          kubectl get pods,svc -n eventflow
+          MINIKUBE_IP=$(minikube ip)
+          curl -f "http://$MINIKUBE_IP:30080/health"
+          curl -f "http://$MINIKUBE_IP:30080/api/events/"
