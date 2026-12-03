@@ -27,6 +27,7 @@ jobs:
       - name: Build microservice Docker images inside Minikube
         run: |
           eval $(minikube docker-env)
+          export DOCKER_BUILDKIT=0
           for svc in auth-service user-service event-service booking-service payment-service notification-service; do
             docker build -t "eventflow-$svc:latest" "./services/$svc"
           done
