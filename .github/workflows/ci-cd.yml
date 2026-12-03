@@ -24,12 +24,13 @@ jobs:
           cpus: 2
           memory: 4000m
 
-      - name: Build microservice Docker images inside Minikube
+      - name: Build and load microservice Docker images into Minikube
+        env:
+          DOCKER_BUILDKIT: "0"
         run: |
-          eval $(minikube docker-env)
-          export DOCKER_BUILDKIT=0
           for svc in auth-service user-service event-service booking-service payment-service notification-service; do
             docker build -t "eventflow-$svc:latest" "./services/$svc"
+            minikube image load "eventflow-$svc:latest"
           done
 
       - name: Deploy Kubernetes manifests
