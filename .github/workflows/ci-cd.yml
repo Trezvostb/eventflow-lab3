@@ -28,8 +28,9 @@ jobs:
         env:
           DOCKER_BUILDKIT: "0"
         run: |
+          docker buildx create --name lab-builder --driver docker --use || true
           for svc in auth-service user-service event-service booking-service payment-service notification-service; do
-            docker build -t "eventflow-$svc:latest" "./services/$svc"
+            docker build --load -t "eventflow-$svc:latest" "./services/$svc"
             minikube image load "eventflow-$svc:latest"
           done
 
