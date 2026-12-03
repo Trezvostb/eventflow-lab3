@@ -1,0 +1,114 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eventflow3_postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secretpassword
+    volumes:
+      - postgres3_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: eventflow3_rabbitmq
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gateway:
+    image: nginx:alpine
+    container_name: eventflow3_gateway
+    ports:
+      - "8080:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro,z
+    depends_on:
+      - auth-service
+      - user-service
+      - event-service
+      - booking-service
+      - payment-service
+      - notification-service
+
+  auth-service:
+    build: ./services/auth-service
+    environment:
+      SERVICE_NAME: auth-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/auth_db
+      JWT_SECRET: super-secret-jwt-key-change-me
+      USER_SERVICE_URL: http://user-service:8002
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  user-service:
+    build: ./services/user-service
+    environment:
+      SERVICE_NAME: user-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/user_db
+      JWT_SECRET: super-secret-jwt-key-change-me
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  event-service:
+    build: ./services/event-service
+    environment:
+      SERVICE_NAME: event-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/event_db
+      JWT_SECRET: super-secret-jwt-key-change-me
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  booking-service:
+    build: ./services/booking-service
+    environment:
+      SERVICE_NAME: booking-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/booking_db
+      JWT_SECRET: super-secret-jwt-key-change-me
+      EVENT_SERVICE_URL: http://event-service:8003
+      PAYMENT_SERVICE_URL: http://payment-service:8005
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payment-service:
+    build: ./services/payment-service
+    environment:
+      SERVICE_NAME: payment-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/payment_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build: ./services/notification-service
+    environment:
+      SERVICE_NAME: notification-service
+      DATABASE_URL: postgresql://admin:secretpassword@postgres:5432/notification_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  postgres3_data:
